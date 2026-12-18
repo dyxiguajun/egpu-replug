@@ -1,0 +1,14 @@
+name: Offline checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test simulated device trees with Windows PowerShell 5.1
+        shell: powershell
+        run: .\tests\Offline.ps1
