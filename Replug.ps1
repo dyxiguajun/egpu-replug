@@ -149,6 +149,13 @@ function Get-Inventory {
     [pscustomobject]@{ Pci = $pci; Gpus = @(Get-Candidates $displays $pci | Sort-Object Name,Path,Id) }
 }
 
+function Get-InventorySlot($Gpu, $Inventory) {
+    if (@($Inventory.Gpus | Where-Object Parent -eq $Gpu.Parent).Count -ne 1) {
+        throw 'Multiple GPU records on the same slot. Cannot verify the intended card.'
+    }
+    Get-VerifiedSlot $Gpu $Inventory.Pci
+}
+
 function Get-Plan($Selected, [switch]$Router) {
     # Query everything again after a prompt. No device ID is accepted from the CLI.
     if ($Router) { $usb = @(Get-PnpNodes @('/connected','/bus','USB4')) }
@@ -157,10 +164,7 @@ function Get-Plan($Selected, [switch]$Router) {
     if (!$gpu -or (Get-GpuState $gpu) -notin 'Disconnected','Ejected') {
         throw 'GPU status or connection changed. Check again. No further resets.'
     }
-    if (@($inv.Gpus | Where-Object Parent -eq $gpu.Parent).Count -ne 1) {
-        throw 'Multiple GPU records on the same slot. Cannot verify the intended card.'
-    }
-    $slot = Get-VerifiedSlot $gpu $inv.Pci
+    $slot = Get-InventorySlot $gpu $inv
     if ($Router) {
         $leaf = Get-LeafRouter $slot $inv.Pci $usb
         if (!$leaf) { throw 'No unique, isolated USB4 router candidate. Stopping.' }
@@ -248,7 +252,7 @@ function Start-Replug {
         Write-Host "[$($i+1)] $($g.Name) - $state"
         Write-Host "    $($g.Path)"
         if (!$Recover -and $state -in 'Disconnected','Ejected') {
-            try { $null = Get-VerifiedSlot $g $inv.Pci; Write-Host '    Dedicated slot verified.' }
+            try { $null = Get-InventorySlot $g $inv; Write-Host '    Dedicated slot verified.' }
             catch { Write-Host "    $($_.Exception.Message)" -ForegroundColor Yellow }
         }
     }

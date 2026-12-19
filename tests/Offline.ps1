@@ -91,12 +91,22 @@ New-Tree
 $up.Children += 'PCI\OTHER'
 Assert (!(Get-LeafRouter $slot $pci $usb)) 'shared switch'
 
+New-Tree
+$other = $gpu.psobject.Copy()
+$other.Id = 'PCI\VEN_ABCD&DEV_5678&REV_01\OLD'
 function Get-PnpNodes([string[]]$Filter) {
     if ('/instanceid' -in $Filter) { if ($gpu.Present) { $gpu }; return }
-    if ('/class' -in $Filter) { $gpu; return }
+    if ('/class' -in $Filter) { $gpu; $other; return }
     if ('USB4' -in $Filter) { $usb; return }
     $pci
 }
+$report = Start-Replug 6>&1 | Out-String
+Assert ($report -like '*Multiple GPU records*' -and $report -notlike '*Dedicated slot verified*') 'check rejects ambiguous slot'
+Assert-Blocked { Get-Plan $gpu } 'Multiple GPU records'
+$other = $null
+$report = Start-Replug 6>&1 | Out-String
+Assert ($report -like '*Dedicated slot verified*') 'check verifies a unique slot'
+
 function Start-Sleep { }
 function Read-Host {
     if ($scenario -eq 'cancel') { return '' }
